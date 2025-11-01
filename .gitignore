@@ -1,3 +1,3 @@
 # Environments
 .env
-poetry.lock
+**/poetry.lock
