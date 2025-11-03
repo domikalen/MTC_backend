@@ -2,12 +2,15 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import BaseModel, PostgresDsn
 
+
 class RunConfig(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
+
 class ApiPrefix(BaseSettings):
     prefix: str = "/api"
+
 
 class DatabaseConfig(BaseModel):
     url: PostgresDsn
@@ -15,6 +18,8 @@ class DatabaseConfig(BaseModel):
     echo_pool: bool = False
     pool_size: int = 50
     max_overflow: int = 10
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env.template", ".env"),
