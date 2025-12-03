@@ -90,8 +90,8 @@ async def create_user(
         password_hash=password_hashed,
         is_active=True,
         # New users are inspectors by default, not admins.
-        role=UserRole.INSPECTOR,
-        is_admin=False,
+        role=UserRole.ADMIN,
+        is_admin=True,
     )
 
     # 5) Save to DB

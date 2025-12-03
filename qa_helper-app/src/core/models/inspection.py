@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from enum import StrEnum
 from datetime import datetime
+from enum import StrEnum
+from typing import Optional, List
 
 from sqlalchemy import (
     String,
@@ -9,60 +10,43 @@ from sqlalchemy import (
     Boolean,
     Integer,
     ForeignKey,
-    Enum as SAEnum,
     Numeric,
     DateTime,
     func,
     JSON,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-import sqlalchemy as sa
 
 from .base import Base
 
 
-# IMPORTANT:
-# Values are UPPERCASE to match existing PostgreSQL enums:
-#   inspection_rule_type: ('NUMBER_RANGE', 'ENUM_ALLOWED', 'REQUIRED', ...)
-#   inspection_severity:  ('ERROR', 'WARN')
-class InspectionRuleType(StrEnum):
-    """Type of inspection rule (how to validate a value)."""
+class InspectionStatusEnum(StrEnum):
+    """
+    Status of a stored inspection run.
+    """
 
-    NUMBER_RANGE = "NUMBER_RANGE"
-    ENUM_ALLOWED = "ENUM_ALLOWED"
-    REQUIRED = "REQUIRED"
-    CHEMISTRY_RANGE = "CHEMISTRY_RANGE"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
 
 
-class InspectionSeverity(StrEnum):
-    """Severity of a violation."""
+class Certificate(Base):
+    """
+    Certificate template with expected values and allowed ranges.
+    """
 
-    ERROR = "ERROR"
-    WARN = "WARN"
-
-
-class InspectionBook(Base):
-    """Set of rules for one form version (inspection book)."""
-
-    __tablename__ = "inspection_books"
+    __tablename__ = "certificates"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    form_version_id: Mapped[int] = mapped_column(
-        ForeignKey("form_versions.id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
         nullable=False,
     )
 
-    # Who created this book (admin or senior inspector)
-    created_by_id: Mapped[int | None] = mapped_column(
+    created_by_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -72,113 +56,223 @@ class InspectionBook(Base):
         nullable=False,
     )
 
-    # Relationships
-    form_version: Mapped["FormVersion"] = relationship("FormVersion")
+    # Expected exact values
+    material_type_expected: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    element_description_expected: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    heat_number_expected: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    serial_number_expected: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+    )
 
-    # Match User.created_inspection_books (back_populates="created_inspection_books")
+    # Ranges and units for dimensions and properties
+    size_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    size_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    size_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    length_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    length_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    length_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    width_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    width_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    width_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    weight_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    weight_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    weight_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    tensile_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    tensile_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    tensile_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    yield_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    yield_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    yield_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    elongation_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    elongation_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+
+    charpy_energy_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    charpy_energy_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+
+    charpy_temp_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    charpy_temp_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    charpy_temp_unit: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    hardness_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    hardness_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    hardness_scale: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    hic_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    hic_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+
+    nace_required: Mapped[Optional[bool]] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    # Relationships
+    chem_ranges: Mapped[List["CertificateChemRange"]] = relationship(
+        back_populates="certificate",
+        cascade="all, delete-orphan",
+    )
+
+    inspection_runs: Mapped[List["InspectionRun"]] = relationship(
+        back_populates="certificate",
+        cascade="all, delete-orphan",
+    )
+
     creator: Mapped["User | None"] = relationship(
         "User",
-        back_populates="created_inspection_books",
-    )
-
-    rules: Mapped[list["InspectionRule"]] = relationship(
-        back_populates="inspection_book",
-        cascade="all, delete-orphan",
-    )
-
-    # Optional: list of performed inspections for this book
-    inspection_runs: Mapped[list["InspectionRun"]] = relationship(
-        "InspectionRun",
-        back_populates="inspection_book",
-        cascade="all, delete-orphan",
+        back_populates="created_certificates",
     )
 
 
-class InspectionRule(Base):
-    """Single validation rule inside an inspection book."""
+class CertificateChemRange(Base):
+    """
+    Allowed chemistry range for a single element in a certificate.
+    """
 
-    __tablename__ = "inspection_rules"
+    __tablename__ = "certificate_chem_ranges"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    inspection_book_id: Mapped[int] = mapped_column(
-        ForeignKey("inspection_books.id", ondelete="CASCADE"),
+    certificate_id: Mapped[int] = mapped_column(
+        ForeignKey("certificates.id", ondelete="CASCADE"),
         nullable=False,
     )
-    field_version_id: Mapped[int] = mapped_column(
-        ForeignKey("field_versions.id", ondelete="CASCADE"),
+    element_symbol: Mapped[str] = mapped_column(
+        String(16),
         nullable=False,
     )
-
-    # Enum type name *and* values must match existing DB enum
-    rule_type: Mapped[InspectionRuleType] = mapped_column(
-        SAEnum(InspectionRuleType, name="inspection_rule_type"),
-        nullable=False,
-    )
-
-    severity: Mapped[InspectionSeverity] = mapped_column(
-        SAEnum(InspectionSeverity, name="inspection_severity"),
-        nullable=False,
-    )
-
-    message: Mapped[str] = mapped_column(String(255), nullable=False)
-
-    # Numeric range
-    min_value: Mapped[Numeric | None] = mapped_column(
-        Numeric(10, 4),
+    min_percent: Mapped[Optional[float]] = mapped_column(
+        Numeric(8, 4),
         nullable=True,
     )
-    max_value: Mapped[Numeric | None] = mapped_column(
-        Numeric(10, 4),
-        nullable=True,
-    )
-    unit: Mapped[str | None] = mapped_column(String(10), nullable=True)
-
-    # For enum/text allowed values
-    allowed_values: Mapped[list[str] | None] = mapped_column(
-        sa.ARRAY(String(255)),
+    max_percent: Mapped[Optional[float]] = mapped_column(
+        Numeric(8, 4),
         nullable=True,
     )
 
-    # For chemistry: which element is checked (C, Mn, S, ...)
-    element_symbol: Mapped[str | None] = mapped_column(
-        String(10),
-        nullable=True,
+    certificate: Mapped["Certificate"] = relationship(
+        back_populates="chem_ranges",
     )
-
-    # Relationships
-    inspection_book: Mapped["InspectionBook"] = relationship(
-        back_populates="rules",
-    )
-    field_version: Mapped["FieldVersion"] = relationship("FieldVersion")
 
 
 class InspectionRun(Base):
     """
     Single inspection execution (history of checks for one certificate).
-
-    Stores:
-    - which book and form version were used,
-    - who performed the inspection,
-    - when it happened,
-    - overall status,
-    - full structured result payload,
-    - heat_number / material_type for fast search and hints.
     """
 
     __tablename__ = "inspection_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    form_version_id: Mapped[int] = mapped_column(
-        ForeignKey("form_versions.id", ondelete="CASCADE"),
+    certificate_id: Mapped[int] = mapped_column(
+        ForeignKey("certificates.id", ondelete="CASCADE"),
         nullable=False,
     )
-    inspection_book_id: Mapped[int] = mapped_column(
-        ForeignKey("inspection_books.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    inspector_id: Mapped[int | None] = mapped_column(
+    inspector_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
@@ -189,26 +283,27 @@ class InspectionRun(Base):
         nullable=False,
     )
 
-    # For now keep status as plain string (matches migration).
-    # Values usually come from core.schemas.inspection_run.InspectionStatus.
-    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
 
-    # Full JSON report (errors, warnings, etc.)
-    result_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    # Full JSON payload: {"input": {...}, "report": {...}}
+    result_data: Mapped[dict] = mapped_column(
+        JSON,
+        nullable=False,
+    )
 
-    # Fields for quick filtering and "similar inspections" hints
-    heat_number: Mapped[str | None] = mapped_column(
+    heat_number: Mapped[Optional[str]] = mapped_column(
         String(128),
         nullable=True,
     )
-    material_type: Mapped[str | None] = mapped_column(
+    material_type: Mapped[Optional[str]] = mapped_column(
         String(128),
         nullable=True,
     )
 
-    # Relationships
-    form_version: Mapped["FormVersion"] = relationship("FormVersion")
-    inspection_book: Mapped["InspectionBook"] = relationship(
+    certificate: Mapped["Certificate"] = relationship(
         back_populates="inspection_runs",
     )
     inspector: Mapped["User | None"] = relationship(
