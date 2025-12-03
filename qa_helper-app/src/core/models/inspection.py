@@ -217,6 +217,13 @@ class Certificate(Base):
         cascade="all, delete-orphan",
     )
 
+    heat_treatment_ranges: Mapped[List["CertificateHeatTreatmentRange"]] = (
+        relationship(
+            back_populates="certificate",
+            cascade="all, delete-orphan",
+        )
+    )
+
     inspection_runs: Mapped[List["InspectionRun"]] = relationship(
         back_populates="certificate",
         cascade="all, delete-orphan",
@@ -256,6 +263,44 @@ class CertificateChemRange(Base):
 
     certificate: Mapped["Certificate"] = relationship(
         back_populates="chem_ranges",
+    )
+
+
+class CertificateHeatTreatmentRange(Base):
+    """
+    Allowed temperature range for a heat treatment condition.
+    """
+
+    __tablename__ = "certificate_heat_treatment_ranges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    certificate_id: Mapped[int] = mapped_column(
+        ForeignKey("certificates.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    # One of: Normalised, Quenched, Tempered, Solution, Annealed, Stress relieved
+    condition_type: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    temp_min: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    temp_max: Mapped[Optional[float]] = mapped_column(
+        Numeric(14, 4),
+        nullable=True,
+    )
+    temp_unit: Mapped[Optional[str]] = mapped_column(
+        String(16),
+        nullable=True,
+    )
+
+    certificate: Mapped["Certificate"] = relationship(
+        back_populates="heat_treatment_ranges",
     )
 
 

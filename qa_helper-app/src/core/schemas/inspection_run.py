@@ -34,6 +34,25 @@ class ChemistryElementInput(BaseModel):
     )
 
 
+class HeatTreatmentConditionInput(BaseModel):
+    condition_type: str = Field(
+        ...,
+        description=(
+            "Heat treatment condition type. "
+            "Expected values: Normalised, Quenched, Tempered, "
+            "Solution, Annealed, Stress relieved"
+        ),
+    )
+    temperature_value: Optional[float] = Field(
+        default=None,
+        description="Measured temperature value",
+    )
+    temp_unit: Optional[str] = Field(
+        default=None,
+        description="Temperature unit, for example 'C' or 'F'",
+    )
+
+
 class InspectionInput(BaseModel):
     """
     Fixed questionnaire that inspector fills for each certificate check.
@@ -66,7 +85,7 @@ class InspectionInput(BaseModel):
     # 6. Material origin (country)
     material_origin: str
 
-    # 7. Certificate type (2.1 / 2.2 / 3.1 / 3.2)
+    # 7. Certificate type (3.1 / 3.2)
     certificate_type: str
 
     # 8. Certificate number
@@ -152,13 +171,19 @@ class InspectionInput(BaseModel):
         description="List of chemistry elements with measured values",
     )
 
-    # 28. NACE (YES / NO)
+    # 28. Heat treatment conditions
+    heat_treatment_conditions: List[HeatTreatmentConditionInput] = Field(
+        default_factory=list,
+        description="List of heat treatment conditions with measured temperatures",
+    )
+
+    # 29. NACE (YES / NO)
     nace: Optional[str] = Field(
         default=None,
         description="NACE compliance: YES or NO",
     )
 
-    # 29. Comment
+    # 30. Comment
     comment: Optional[str] = Field(
         default=None,
         max_length=200,
@@ -184,10 +209,10 @@ class InspectionReport(BaseModel):
     """
 
     status: InspectionStatus
-    errors: List[FieldCheckResult] = []
+    errors: List[FieldCheckResult] = Field(default_factory=list)
     inspection_run_id: Optional[int] = None
-    certificate_id: Optional[int] = None
-    certificate_name: Optional[str] = None
+    matched_certificate_id: Optional[int] = None
+    matched_certificate_number: Optional[str] = None
 
 
 class InspectionRunRead(BaseModel):
@@ -199,11 +224,13 @@ class InspectionRunRead(BaseModel):
 
     id: int
     certificate_id: int
-    certificate_name: Optional[str] = None
     inspector_id: Optional[int]
-    inspector_username: Optional[str] = None
     created_at: datetime
     status: str
     result_data: dict
     heat_number: Optional[str]
     material_type: Optional[str]
+
+    # extra convenience fields populated in the API layer
+    inspector_username: Optional[str] = None
+    certificate_number: Optional[str] = None

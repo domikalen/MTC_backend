@@ -1,6 +1,12 @@
 from .base import Base
 from .user import User, UserRole
-from .inspection import Certificate, CertificateChemRange, InspectionRun
+from .inspection import (
+    Certificate,
+    CertificateChemRange,
+    CertificateHeatTreatmentRange,
+    InspectionRun,
+    InspectionStatusEnum,
+)
 
 __all__ = [
     "Base",
@@ -8,5 +14,7 @@ __all__ = [
     "UserRole",
     "Certificate",
     "CertificateChemRange",
+    "CertificateHeatTreatmentRange",
     "InspectionRun",
+    "InspectionStatusEnum",
 ]

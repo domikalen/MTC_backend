@@ -1,7 +1,7 @@
+# src/services/inspection_validator.py
 from __future__ import annotations
 
-from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,6 @@ from sqlalchemy.orm import selectinload
 
 from core.models.inspection import (
     Certificate,
-    CertificateChemRange,
     InspectionRun,
     InspectionStatusEnum,
 )
@@ -19,6 +18,7 @@ from core.schemas.inspection_run import (
     InspectionStatus,
     FieldCheckResult,
     ViolationCode,
+    HeatTreatmentConditionInput,
 )
 
 
@@ -79,6 +79,12 @@ def _check_equals(
         )
 
 
+def _float_or_none(value: Optional[float]) -> Optional[float]:
+    if value is None:
+        return None
+    return float(value)
+
+
 def _check_range(
     field: str,
     value: Optional[float],
@@ -104,39 +110,21 @@ def _check_range(
                 code=ViolationCode.OUT_OF_RANGE,
                 message="Value is out of allowed range",
                 expected={
-                    "min": min_value,
-                    "max": max_value,
+                    "min": _float_or_none(min_value),
+                    "max": _float_or_none(max_value),
                 },
                 actual=value,
             )
         )
 
 
-def _to_serializable(obj):
-    """
-    Рекурсивно превращает Decimal и прочие нестандартные типы
-    в JSON-совместимые (float / list / dict / примитивы).
-    """
-    if isinstance(obj, Decimal):
-        return float(obj)
-    if isinstance(obj, dict):
-        return {k: _to_serializable(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_to_serializable(v) for v in obj]
-    return obj
-
-
-def _validate_against_certificate(
+def _build_errors_for_certificate(
     certificate: Certificate,
     data: InspectionInput,
 ) -> List[FieldCheckResult]:
-    """
-    Прогоняет один сертификат против одного инспекционного ввода.
-    Возвращает список ошибок (если пустой — сертификат полностью подходит).
-    """
     errors: List[FieldCheckResult] = []
 
-    # Required basic fields
+    # Required basic fields (always required for any certificate)
     for field_name in [
         "purchase_order",
         "company_item",
@@ -185,7 +173,7 @@ def _validate_against_certificate(
         message="Serial number does not match certificate",
     )
 
-    # Numeric ranges
+    # Numeric ranges: geometry and mechanical properties
     _check_range(
         field="size_value",
         value=data.size_value,
@@ -307,8 +295,8 @@ def _validate_against_certificate(
                         code=ViolationCode.REQUIRED_MISSING,
                         message=f"Chemistry value for {symbol} is missing",
                         expected={
-                            "min": chem_rule.min_percent,
-                            "max": chem_rule.max_percent,
+                            "min": _float_or_none(chem_rule.min_percent),
+                            "max": _float_or_none(chem_rule.max_percent),
                         },
                         actual=None,
                     )
@@ -323,6 +311,55 @@ def _validate_against_certificate(
                 errors=errors,
             )
 
+    # Heat treatment conditions
+    if certificate.heat_treatment_ranges:
+        input_conditions: Dict[str, HeatTreatmentConditionInput] = {
+            c.condition_type.strip().lower(): c
+            for c in data.heat_treatment_conditions
+            if c.condition_type and not _is_empty(c.condition_type)
+        }
+
+        for ht_rule in certificate.heat_treatment_ranges:
+            key = ht_rule.condition_type.strip().lower()
+            inp = input_conditions.get(key)
+
+            field_prefix = f"heat_treatment_{ht_rule.condition_type}"
+
+            if inp is None:
+                errors.append(
+                    FieldCheckResult(
+                        field=field_prefix,
+                        code=ViolationCode.REQUIRED_MISSING,
+                        message=f"Heat treatment condition {ht_rule.condition_type} is missing",
+                        expected={
+                            "min": _float_or_none(ht_rule.temp_min),
+                            "max": _float_or_none(ht_rule.temp_max),
+                            "unit": ht_rule.temp_unit,
+                        },
+                        actual=None,
+                    )
+                )
+                continue
+
+            if ht_rule.temp_unit and inp.temp_unit and ht_rule.temp_unit != inp.temp_unit:
+                errors.append(
+                    FieldCheckResult(
+                        field=f"{field_prefix}_unit",
+                        code=ViolationCode.NOT_EQUAL,
+                        message="Heat treatment temperature unit does not match",
+                        expected=ht_rule.temp_unit,
+                        actual=inp.temp_unit,
+                    )
+                )
+
+            _check_range(
+                field=f"{field_prefix}_temperature",
+                value=inp.temperature_value,
+                min_value=ht_rule.temp_min,
+                max_value=ht_rule.temp_max,
+                errors=errors,
+            )
+
     return errors
 
 
@@ -331,26 +368,42 @@ async def validate_inspection(
     data: InspectionInput,
     inspector_id: Optional[int] = None,
 ) -> InspectionReport:
+    """
+    Validate fixed questionnaire input against all active certificate templates.
+
+    For each active certificate, build a list of validation errors and pick the
+    certificate with the smallest number of errors as the best match. Then store
+    an InspectionRun and return a structured report.
+    """
     stmt = (
         select(Certificate)
+        .options(
+            selectinload(Certificate.chem_ranges),
+            selectinload(Certificate.heat_treatment_ranges),
+        )
         .where(Certificate.is_active.is_(True))
-        .options(selectinload(Certificate.chem_ranges))
     )
     result = await session.scalars(stmt)
-    certificates: List[Certificate] = list(result.all())
+    certificates: List[Certificate] = list(result.unique().all())
 
     if not certificates:
-        raise ValueError("No active certificates defined")
+        raise ValueError("No active certificates found")
 
-    per_certificate: List[Tuple[Certificate, List[FieldCheckResult]]] = []
-    for cert in certificates:
-        errors = _validate_against_certificate(cert, data)
-        per_certificate.append((cert, errors))
+    best_certificate: Optional[Certificate] = None
+    best_errors: List[FieldCheckResult] = []
+    best_error_count: Optional[int] = None
 
-    best_certificate, best_errors = min(
-        per_certificate,
-        key=lambda item: len(item[1]),
-    )
+    for certificate in certificates:
+        errors = _build_errors_for_certificate(certificate, data)
+        error_count = len(errors)
+
+        if best_certificate is None or error_count < (best_error_count or 0):
+            best_certificate = certificate
+            best_errors = errors
+            best_error_count = error_count
+
+    if best_certificate is None:
+        raise ValueError("No suitable certificate found for inspection")
 
     status = (
         InspectionStatus.PASSED
@@ -358,24 +411,19 @@ async def validate_inspection(
         else InspectionStatus.FAILED
     )
 
-    raw_result_data = {
-        "input": data.model_dump(),
-        "report": {
-            "status": status.value,
-            "errors": [err.model_dump() for err in best_errors],
-            "certificate_id": best_certificate.id,
-            "certificate_name": best_certificate.name,
-            "inspector_id": inspector_id,
-        },
-    }
-
-    result_data = _to_serializable(raw_result_data)
-
     run = InspectionRun(
         certificate_id=best_certificate.id,
         inspector_id=inspector_id,
         status=InspectionStatusEnum(status.value).value,
-        result_data=result_data,
+        result_data={
+            "input": data.model_dump(),
+            "report": {
+                "status": status.value,
+                "errors": [err.model_dump() for err in best_errors],
+                "matched_certificate_id": best_certificate.id,
+                "matched_certificate_number": best_certificate.name,
+            },
+        },
         heat_number=data.heat_number,
         material_type=data.material_type,
     )
@@ -388,4 +436,6 @@ async def validate_inspection(
         status=status,
         errors=best_errors,
         inspection_run_id=run.id,
+        matched_certificate_id=best_certificate.id,
+        matched_certificate_number=best_certificate.name,
     )

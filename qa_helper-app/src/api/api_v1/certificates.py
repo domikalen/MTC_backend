@@ -1,3 +1,4 @@
+# src/api/api_v1/certificates.py
 from __future__ import annotations
 
 from typing import List, Dict, Optional
@@ -8,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.db import db_helper
-from core.models.inspection import Certificate, CertificateChemRange
+from core.models.inspection import (
+    Certificate,
+    CertificateChemRange,
+    CertificateHeatTreatmentRange,
+)
 from core.schemas.certificates import (
     CertificateCreate,
     CertificateUpdate,
@@ -34,16 +39,17 @@ async def list_certificates(
     Available for any authenticated user.
     """
 
-    # Pre-load chem_ranges to avoid async lazy loading (MissingGreenlet)
     stmt = (
         select(Certificate)
-        .options(selectinload(Certificate.chem_ranges))
+        .options(
+            selectinload(Certificate.chem_ranges),
+            selectinload(Certificate.heat_treatment_ranges),
+        )
         .order_by(Certificate.id)
     )
     result = await session.scalars(stmt)
-    certificates: List[Certificate] = list(result.all())
+    certificates: List[Certificate] = list(result.unique().all())
 
-    # Resolve usernames for creators
     creator_ids = {
         c.created_by_id for c in certificates if c.created_by_id is not None
     }
@@ -77,10 +83,12 @@ async def get_certificate(
     Get certificate template by id.
     """
 
-    # Load certificate with chem_ranges in one go
     result = await session.scalars(
         select(Certificate)
-        .options(selectinload(Certificate.chem_ranges))
+        .options(
+            selectinload(Certificate.chem_ranges),
+            selectinload(Certificate.heat_treatment_ranges),
+        )
         .where(Certificate.id == certificate_id)
     )
     certificate: Optional[Certificate] = result.first()
@@ -116,10 +124,12 @@ async def create_certificate(
     Create a new certificate template.
     Only admins are allowed to call this endpoint.
     """
+
     certificate = Certificate(
+        # In UI this "name" is used as certificate number
         name=data.name,
         description=data.description,
-        is_active=data.is_active,
+        is_active=data.is_active if data.is_active is not None else True,
         created_by_id=current_user.id,
         material_type_expected=data.material_type_expected,
         element_description_expected=data.element_description_expected,
@@ -157,32 +167,51 @@ async def create_certificate(
         hic_max=data.hic_max,
         nace_required=data.nace_required,
     )
+
+    # Attach related objects BEFORE flush to avoid async lazy-load issues
+    certificate.chem_ranges = [
+        CertificateChemRange(
+            element_symbol=chem.element_symbol,
+            min_percent=chem.min_percent,
+            max_percent=chem.max_percent,
+        )
+        for chem in (data.chem_ranges or [])
+        if chem.element_symbol
+        or chem.min_percent is not None
+        or chem.max_percent is not None
+    ]
+
+    certificate.heat_treatment_ranges = [
+        CertificateHeatTreatmentRange(
+            condition_type=ht.condition_type,
+            temp_min=ht.temp_min,
+            temp_max=ht.temp_max,
+            temp_unit=ht.temp_unit,
+        )
+        for ht in (data.heat_treatment_ranges or [])
+        if ht.condition_type
+        or ht.temp_min is not None
+        or ht.temp_max is not None
+    ]
+
     session.add(certificate)
-    await session.flush()
-
-    # Create chemistry ranges and attach to relationship so they are in-memory
-    if data.chem_ranges:
-        for chem in data.chem_ranges:
-            certificate.chem_ranges.append(
-                CertificateChemRange(
-                    element_symbol=chem.element_symbol,
-                    min_percent=chem.min_percent,
-                    max_percent=chem.max_percent,
-                )
-            )
-
     await session.commit()
 
-    # Ensure relationship is loaded (no async lazy queries in Pydantic)
-    await session.refresh(certificate)
-    await session.execute(
-        select(CertificateChemRange).where(
-            CertificateChemRange.certificate_id == certificate.id
+    # Reload with relationships eagerly loaded for Pydantic
+    result = await session.scalars(
+        select(Certificate)
+        .options(
+            selectinload(Certificate.chem_ranges),
+            selectinload(Certificate.heat_treatment_ranges),
         )
+        .where(Certificate.id == certificate.id)
     )
+    certificate_db: Certificate | None = result.first()
+    if certificate_db is None:
+        raise HTTPException(status_code=500, detail="Certificate was not persisted")
 
     item = CertificateRead.model_validate(
-        certificate,
+        certificate_db,
         from_attributes=True,
     )
     item.created_by_username = current_user.username
@@ -204,10 +233,12 @@ async def update_certificate(
     Only admins are allowed to call this endpoint.
     """
 
-    # Load certificate with chem_ranges pre-fetched
     result = await session.scalars(
         select(Certificate)
-        .options(selectinload(Certificate.chem_ranges))
+        .options(
+            selectinload(Certificate.chem_ranges),
+            selectinload(Certificate.heat_treatment_ranges),
+        )
         .where(Certificate.id == certificate_id)
     )
     certificate: Optional[Certificate] = result.first()
@@ -221,10 +252,15 @@ async def update_certificate(
         res = await session.execute(stmt)
         creator_username = res.scalar_one_or_none()
 
-    update_data = data.model_dump(exclude_unset=True, exclude={"chem_ranges"})
+    update_data = data.model_dump(
+        exclude_unset=True,
+        exclude={"chem_ranges", "heat_treatment_ranges"},
+    )
+
     for field_name, value in update_data.items():
         setattr(certificate, field_name, value)
 
+    # Chemistry ranges
     if data.chem_ranges is not None:
         certificate.chem_ranges.clear()
         for cr in data.chem_ranges:
@@ -233,6 +269,19 @@ async def update_certificate(
                     element_symbol=cr.element_symbol,
                     min_percent=cr.min_percent,
                     max_percent=cr.max_percent,
+                )
+            )
+
+    # Heat treatment ranges
+    if data.heat_treatment_ranges is not None:
+        certificate.heat_treatment_ranges.clear()
+        for ht in data.heat_treatment_ranges:
+            certificate.heat_treatment_ranges.append(
+                CertificateHeatTreatmentRange(
+                    condition_type=ht.condition_type,
+                    temp_min=ht.temp_min,
+                    temp_max=ht.temp_max,
+                    temp_unit=ht.temp_unit,
                 )
             )
 

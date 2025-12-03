@@ -22,12 +22,43 @@ class CertificateChemRangeRead(CertificateChemRangeBase):
     id: int
 
 
+class CertificateHeatTreatmentRangeBase(BaseModel):
+    """
+    Heat treatment range for a certificate.
+
+    condition_type: one of
+      - Normalised
+      - Quenched
+      - Tempered
+      - Solution
+      - Annealed
+      - Stress relieved
+    """
+
+    condition_type: str
+    temp_min: Optional[float] = None
+    temp_max: Optional[float] = None
+    temp_unit: Optional[str] = None  # e.g. "C" or "F"
+
+
+class CertificateHeatTreatmentRangeCreate(CertificateHeatTreatmentRangeBase):
+    pass
+
+
+class CertificateHeatTreatmentRangeRead(CertificateHeatTreatmentRangeBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+
+
 class CertificateBase(BaseModel):
     """
     Base fields shared by create and read models.
     """
 
+    # On the UI this will be used as "Certificate number"
     name: str
+
     description: Optional[str] = None
     is_active: bool = True
 
@@ -86,6 +117,7 @@ class CertificateCreate(CertificateBase):
     """
 
     chem_ranges: List[CertificateChemRangeCreate] = []
+    heat_treatment_ranges: List[CertificateHeatTreatmentRangeCreate] = []
 
 
 class CertificateUpdate(BaseModel):
@@ -148,6 +180,7 @@ class CertificateUpdate(BaseModel):
     nace_required: Optional[bool] = None
 
     chem_ranges: Optional[List[CertificateChemRangeCreate]] = None
+    heat_treatment_ranges: Optional[List[CertificateHeatTreatmentRangeCreate]] = None
 
 
 class CertificateRead(CertificateBase):
@@ -161,4 +194,6 @@ class CertificateRead(CertificateBase):
     created_by_id: Optional[int] = None
     created_by_username: Optional[str] = None
     created_at: datetime
+
     chem_ranges: List[CertificateChemRangeRead] = []
+    heat_treatment_ranges: List[CertificateHeatTreatmentRangeRead] = []
