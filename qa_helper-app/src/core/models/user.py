@@ -83,7 +83,7 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(
         SAEnum(UserRole, name="user_role"),
         nullable=False,
-        default=UserRole.ADMIN,
+        default=UserRole.INSPECTOR,
         doc="Application role",
     )
 

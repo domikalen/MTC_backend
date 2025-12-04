@@ -21,23 +21,20 @@ from .base import Base
 
 
 class InspectionStatusEnum(StrEnum):
-    """
-    Status of a stored inspection run.
-    """
+    """Status of a stored inspection run."""
 
     PASSED = "PASSED"
     FAILED = "FAILED"
 
 
 class Certificate(Base):
-    """
-    Certificate template with expected values and allowed ranges.
-    """
+    """Certificate template with expected values and allowed ranges."""
 
     __tablename__ = "certificates"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
+    # In the UI this is used as "certificate number"
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(
@@ -211,7 +208,15 @@ class Certificate(Base):
         nullable=True,
     )
 
+    # If True, CE (carbon equivalent) checks should be performed
+    ce_required: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+
     # Relationships
+
     chem_ranges: Mapped[List["CertificateChemRange"]] = relationship(
         back_populates="certificate",
         cascade="all, delete-orphan",
@@ -236,9 +241,7 @@ class Certificate(Base):
 
 
 class CertificateChemRange(Base):
-    """
-    Allowed chemistry range for a single element in a certificate.
-    """
+    """Allowed chemistry range for a single element in a certificate."""
 
     __tablename__ = "certificate_chem_ranges"
 
@@ -267,9 +270,7 @@ class CertificateChemRange(Base):
 
 
 class CertificateHeatTreatmentRange(Base):
-    """
-    Allowed temperature range for a heat treatment condition.
-    """
+    """Allowed temperature range for a heat treatment condition."""
 
     __tablename__ = "certificate_heat_treatment_ranges"
 
@@ -305,9 +306,7 @@ class CertificateHeatTreatmentRange(Base):
 
 
 class InspectionRun(Base):
-    """
-    Single inspection execution (history of checks for one certificate).
-    """
+    """Single inspection execution (history of checks for one certificate)."""
 
     __tablename__ = "inspection_runs"
 

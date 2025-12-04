@@ -56,7 +56,7 @@ class CertificateBase(BaseModel):
     Base fields shared by create and read models.
     """
 
-    # On the UI this will be used as "Certificate number"
+    # In the UI this will be used as "Certificate number"
     name: str
 
     description: Optional[str] = None
@@ -109,6 +109,9 @@ class CertificateBase(BaseModel):
     hic_max: Optional[float] = None
 
     nace_required: Optional[bool] = None
+
+    # If True, CE (carbon equivalent) must be calculated and validated
+    ce_required: bool = False
 
 
 class CertificateCreate(CertificateBase):
@@ -178,6 +181,7 @@ class CertificateUpdate(BaseModel):
     hic_max: Optional[float] = None
 
     nace_required: Optional[bool] = None
+    ce_required: Optional[bool] = None
 
     chem_ranges: Optional[List[CertificateChemRangeCreate]] = None
     heat_treatment_ranges: Optional[List[CertificateHeatTreatmentRangeCreate]] = None

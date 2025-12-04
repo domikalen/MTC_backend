@@ -1,7 +1,6 @@
-# src/api/api_v1/certificates.py
 from __future__ import annotations
 
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -9,18 +8,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.db import db_helper
+from core.deps.auth import get_current_admin_user, get_current_user
 from core.models.inspection import (
     Certificate,
     CertificateChemRange,
     CertificateHeatTreatmentRange,
 )
+from core.models.user import User
 from core.schemas.certificates import (
     CertificateCreate,
-    CertificateUpdate,
     CertificateRead,
+    CertificateUpdate,
 )
-from core.deps.auth import get_current_admin_user, get_current_user
-from core.models.user import User
 
 router = APIRouter(tags=["Certificates"])
 
@@ -63,10 +62,7 @@ async def list_certificates(
 
     items: List[CertificateRead] = []
     for certificate in certificates:
-        item = CertificateRead.model_validate(
-            certificate,
-            from_attributes=True,
-        )
+        item = CertificateRead.model_validate(certificate, from_attributes=True)
         item.created_by_username = creator_usernames.get(certificate.created_by_id)
         items.append(item)
 
@@ -83,7 +79,7 @@ async def get_certificate(
     Get certificate template by id.
     """
 
-    result = await session.scalars(
+    stmt = (
         select(Certificate)
         .options(
             selectinload(Certificate.chem_ranges),
@@ -91,6 +87,7 @@ async def get_certificate(
         )
         .where(Certificate.id == certificate_id)
     )
+    result = await session.scalars(stmt)
     certificate: Optional[Certificate] = result.first()
 
     if certificate is None:
@@ -98,14 +95,11 @@ async def get_certificate(
 
     creator_username: Optional[str] = None
     if certificate.created_by_id is not None:
-        stmt = select(User.username).where(User.id == certificate.created_by_id)
-        res = await session.execute(stmt)
-        creator_username = res.scalar_one_or_none()
+        stmt_user = select(User.username).where(User.id == certificate.created_by_id)
+        res_user = await session.execute(stmt_user)
+        creator_username = res_user.scalar_one_or_none()
 
-    item = CertificateRead.model_validate(
-        certificate,
-        from_attributes=True,
-    )
+    item = CertificateRead.model_validate(certificate, from_attributes=True)
     item.created_by_username = creator_username
     return item
 
@@ -126,10 +120,10 @@ async def create_certificate(
     """
 
     certificate = Certificate(
-        # In UI this "name" is used as certificate number
+        # In the UI this "name" is used as certificate number label
         name=data.name,
-        description=data.description,
-        is_active=data.is_active if data.is_active is not None else True,
+        description=getattr(data, "description", None),
+        is_active=getattr(data, "is_active", True),
         created_by_id=current_user.id,
         material_type_expected=data.material_type_expected,
         element_description_expected=data.element_description_expected,
@@ -166,39 +160,41 @@ async def create_certificate(
         hic_min=data.hic_min,
         hic_max=data.hic_max,
         nace_required=data.nace_required,
+        ce_required=data.ce_required,
     )
 
-    # Attach related objects BEFORE flush to avoid async lazy-load issues
-    certificate.chem_ranges = [
-        CertificateChemRange(
-            element_symbol=chem.element_symbol,
-            min_percent=chem.min_percent,
-            max_percent=chem.max_percent,
-        )
-        for chem in (data.chem_ranges or [])
-        if chem.element_symbol
-        or chem.min_percent is not None
-        or chem.max_percent is not None
-    ]
-
-    certificate.heat_treatment_ranges = [
-        CertificateHeatTreatmentRange(
-            condition_type=ht.condition_type,
-            temp_min=ht.temp_min,
-            temp_max=ht.temp_max,
-            temp_unit=ht.temp_unit,
-        )
-        for ht in (data.heat_treatment_ranges or [])
-        if ht.condition_type
-        or ht.temp_min is not None
-        or ht.temp_max is not None
-    ]
-
     session.add(certificate)
+    await session.flush()  # to get certificate.id
+
+    # Chemistry ranges
+    if getattr(data, "chem_ranges", None):
+        for chem in data.chem_ranges:
+            session.add(
+                CertificateChemRange(
+                    certificate_id=certificate.id,
+                    element_symbol=chem.element_symbol,
+                    min_percent=chem.min_percent,
+                    max_percent=chem.max_percent,
+                )
+            )
+
+    # Heat treatment ranges
+    if getattr(data, "heat_treatment_ranges", None):
+        for ht in data.heat_treatment_ranges:
+            session.add(
+                CertificateHeatTreatmentRange(
+                    certificate_id=certificate.id,
+                    condition_type=ht.condition_type,
+                    temp_min=ht.temp_min,
+                    temp_max=ht.temp_max,
+                    temp_unit=ht.temp_unit,
+                )
+            )
+
     await session.commit()
 
-    # Reload with relationships eagerly loaded for Pydantic
-    result = await session.scalars(
+    # Reload with relationships eagerly loaded
+    stmt = (
         select(Certificate)
         .options(
             selectinload(Certificate.chem_ranges),
@@ -206,14 +202,10 @@ async def create_certificate(
         )
         .where(Certificate.id == certificate.id)
     )
-    certificate_db: Certificate | None = result.first()
-    if certificate_db is None:
-        raise HTTPException(status_code=500, detail="Certificate was not persisted")
+    result = await session.scalars(stmt)
+    certificate_db: Certificate = result.first()
 
-    item = CertificateRead.model_validate(
-        certificate_db,
-        from_attributes=True,
-    )
+    item = CertificateRead.model_validate(certificate_db, from_attributes=True)
     item.created_by_username = current_user.username
     return item
 
@@ -233,7 +225,7 @@ async def update_certificate(
     Only admins are allowed to call this endpoint.
     """
 
-    result = await session.scalars(
+    stmt = (
         select(Certificate)
         .options(
             selectinload(Certificate.chem_ranges),
@@ -241,6 +233,7 @@ async def update_certificate(
         )
         .where(Certificate.id == certificate_id)
     )
+    result = await session.scalars(stmt)
     certificate: Optional[Certificate] = result.first()
 
     if certificate is None:
@@ -248,9 +241,9 @@ async def update_certificate(
 
     creator_username: Optional[str] = None
     if certificate.created_by_id is not None:
-        stmt = select(User.username).where(User.id == certificate.created_by_id)
-        res = await session.execute(stmt)
-        creator_username = res.scalar_one_or_none()
+        stmt_user = select(User.username).where(User.id == certificate.created_by_id)
+        res_user = await session.execute(stmt_user)
+        creator_username = res_user.scalar_one_or_none()
 
     update_data = data.model_dump(
         exclude_unset=True,
@@ -288,10 +281,7 @@ async def update_certificate(
     await session.commit()
     await session.refresh(certificate)
 
-    item = CertificateRead.model_validate(
-        certificate,
-        from_attributes=True,
-    )
+    item = CertificateRead.model_validate(certificate, from_attributes=True)
     item.created_by_username = creator_username
     return item
 
