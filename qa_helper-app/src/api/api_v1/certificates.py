@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.db import db_helper
-from core.deps.auth import get_current_admin_user, get_current_user
+from core.deps.auth import get_current_admin_user, get_observer_or_higher
 from core.models.inspection import (
     Certificate,
     CertificateChemRange,
@@ -24,18 +24,20 @@ from core.schemas.certificates import (
 router = APIRouter(tags=["Certificates"])
 
 SessionDep = Depends(db_helper.session_getter)
-CurrentUserDep = Depends(get_current_user)
+CurrentObserverDep = Depends(get_observer_or_higher)
 CurrentAdminDep = Depends(get_current_admin_user)
 
 
 @router.get("", response_model=List[CertificateRead])
 async def list_certificates(
     session: AsyncSession = SessionDep,
-    current_user: User = CurrentUserDep,
+    current_user: User = CurrentObserverDep,
 ) -> List[CertificateRead]:
     """
     List all certificate templates.
-    Available for any authenticated user.
+
+    Access:
+        Any user with at least OBSERVER role and verified email.
     """
 
     stmt = (
@@ -73,10 +75,13 @@ async def list_certificates(
 async def get_certificate(
     certificate_id: int,
     session: AsyncSession = SessionDep,
-    current_user: User = CurrentUserDep,
+    current_user: User = CurrentObserverDep,
 ) -> CertificateRead:
     """
-    Get certificate template by id.
+    Get a certificate template by id.
+
+    Access:
+        Any user with at least OBSERVER role and verified email.
     """
 
     stmt = (
@@ -91,7 +96,7 @@ async def get_certificate(
     certificate: Optional[Certificate] = result.first()
 
     if certificate is None:
-        raise HTTPException(status_code=404, detail="Certificate not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
 
     creator_username: Optional[str] = None
     if certificate.created_by_id is not None:
@@ -116,7 +121,9 @@ async def create_certificate(
 ) -> CertificateRead:
     """
     Create a new certificate template.
-    Only admins are allowed to call this endpoint.
+
+    Access:
+        Only ADMIN / SUPERADMIN users with verified email.
     """
 
     certificate = Certificate(
@@ -221,8 +228,10 @@ async def update_certificate(
     current_user: User = CurrentAdminDep,
 ) -> CertificateRead:
     """
-    Update existing certificate template.
-    Only admins are allowed to call this endpoint.
+    Update an existing certificate template.
+
+    Access:
+        Only ADMIN / SUPERADMIN users with verified email.
     """
 
     stmt = (
@@ -237,7 +246,7 @@ async def update_certificate(
     certificate: Optional[Certificate] = result.first()
 
     if certificate is None:
-        raise HTTPException(status_code=404, detail="Certificate not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
 
     creator_username: Optional[str] = None
     if certificate.created_by_id is not None:
@@ -296,12 +305,15 @@ async def delete_certificate(
     current_user: User = CurrentAdminDep,
 ) -> None:
     """
-    Delete certificate template.
-    Only admins are allowed to call this endpoint.
+    Delete a certificate template.
+
+    Access:
+        Only ADMIN / SUPERADMIN users with verified email.
     """
+
     certificate: Optional[Certificate] = await session.get(Certificate, certificate_id)
     if certificate is None:
-        raise HTTPException(status_code=404, detail="Certificate not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
 
     await session.delete(certificate)
     await session.commit()

@@ -15,6 +15,13 @@ from .inspection_run import (
     InspectionReport,
     InspectionRunRead,
 )
+from .account import (
+    EmailVerificationIn,
+    EmailVerificationOut,
+    RoleChangeDecisionIn,
+    RoleChangeRequestCreate,
+    RoleChangeRequestRead,
+)
 
 __all__ = [
     # Users
@@ -36,4 +43,10 @@ __all__ = [
     "FieldCheckResult",
     "InspectionReport",
     "InspectionRunRead",
+    # Account / roles
+    "EmailVerificationIn",
+    "EmailVerificationOut",
+    "RoleChangeDecisionIn",
+    "RoleChangeRequestCreate",
+    "RoleChangeRequestRead",
 ]

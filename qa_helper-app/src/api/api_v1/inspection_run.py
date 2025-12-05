@@ -6,33 +6,36 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.db import db_helper
+from core.deps.auth import get_inspector_or_higher
+from core.models.inspection import InspectionRun
+from core.models.user import User
 from core.schemas.inspection_run import (
     InspectionInput,
     InspectionReport,
     InspectionRunRead,
 )
-from core.models.inspection import InspectionRun
-from core.deps.auth import get_current_user
-from core.models.user import User
 from services.inspection_validator import validate_inspection
 
 router = APIRouter(tags=["Inspection"])
 
 SessionDep = Depends(db_helper.session_getter)
-CurrentUserDep = Depends(get_current_user)
+CurrentInspectorDep = Depends(get_inspector_or_higher)
 
 
 @router.post("/inspections/validate", response_model=InspectionReport)
 async def validate_inspection_data(
     data: InspectionInput,
     session: AsyncSession = SessionDep,
-    current_user: User = CurrentUserDep,
+    current_user: User = CurrentInspectorDep,
 ) -> InspectionReport:
     """
     Run inspection validation against all active certificates.
 
     Backend selects the best matching certificate (with the smallest number of
     validation errors) and stores a new InspectionRun.
+
+    Access:
+        User must have at least INSPECTOR role and verified email.
     """
     try:
         report = await validate_inspection(
@@ -53,13 +56,17 @@ async def validate_inspection_data(
 @router.get("/inspections", response_model=List[InspectionRunRead])
 async def list_inspections(
     session: AsyncSession = SessionDep,
-    current_user: User = CurrentUserDep,
+    current_user: User = CurrentInspectorDep,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ) -> List[InspectionRunRead]:
     """
     List inspection runs ordered by creation time (newest first).
+
     Also returns inspector username and certificate number (from template).
+
+    Access:
+        User must have at least INSPECTOR role and verified email.
     """
     stmt = (
         select(InspectionRun)
@@ -93,10 +100,13 @@ async def list_inspections(
 async def get_inspection(
     inspection_id: int,
     session: AsyncSession = SessionDep,
-    current_user: User = CurrentUserDep,
+    current_user: User = CurrentInspectorDep,
 ) -> InspectionRunRead:
     """
-    Get single inspection run with inspector username and certificate number.
+    Get a single inspection run with inspector username and certificate number.
+
+    Access:
+        User must have at least INSPECTOR role and verified email.
     """
     stmt = (
         select(InspectionRun)

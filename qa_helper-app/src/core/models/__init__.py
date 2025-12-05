@@ -5,8 +5,8 @@ from .inspection import (
     CertificateChemRange,
     CertificateHeatTreatmentRange,
     InspectionRun,
-    InspectionStatusEnum,
 )
+from .account import EmailVerificationToken, RoleChangeRequest, RoleRequestStatus
 
 __all__ = [
     "Base",
@@ -16,5 +16,7 @@ __all__ = [
     "CertificateChemRange",
     "CertificateHeatTreatmentRange",
     "InspectionRun",
-    "InspectionStatusEnum",
+    "EmailVerificationToken",
+    "RoleChangeRequest",
+    "RoleRequestStatus",
 ]

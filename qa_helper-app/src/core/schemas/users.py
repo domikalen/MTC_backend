@@ -1,4 +1,5 @@
-from enum import Enum
+from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 
@@ -8,7 +9,7 @@ from core.models.user import UserRole
 class UserCreate(BaseModel):
     """
     Input model for user registration.
-    Role is NOT provided by the client now (to avoid self-made admins).
+    Role is NOT provided by the client.
     """
 
     email: EmailStr = Field(..., description="Unique user email")
@@ -28,9 +29,7 @@ class UserCreate(BaseModel):
 
 
 class UserRead(BaseModel):
-    """
-    Output model for user info.
-    """
+    """Output model for user info."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,22 +40,34 @@ class UserRead(BaseModel):
     last_name: str
     is_active: bool
     is_admin: bool
+    email_verified: bool
     role: UserRole
+    # Optional timestamp; will be populated if the ORM model has this field.
+    created_at: Optional[datetime] = None
 
 
 class UserLogin(BaseModel):
-    """
-    Input model for login.
-    """
+    """Input model for login."""
 
     email: EmailStr
     password: str
 
 
 class Token(BaseModel):
-    """
-    JWT access token response model.
-    """
+    """JWT access token response model."""
 
     access_token: str
     token_type: str = "bearer"
+
+
+class UserRoleUpdate(BaseModel):
+    """
+    Payload for administrative role change operations.
+
+    Used by admins/superadmins to demote other users.
+    """
+
+    new_role: UserRole = Field(
+        ...,
+        description="New role to assign to the target user",
+    )

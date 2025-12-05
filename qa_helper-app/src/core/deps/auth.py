@@ -1,4 +1,3 @@
-# src/core/deps/auth.py
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -10,8 +9,8 @@ from core.models.user import User, UserRole
 from core.security import decode_access_token
 from crud.users import get_user_by_id
 
-# OAuth2 Bearer token from Authorization header
 oauth2_scheme = OAuth2PasswordBearer(
+    # This should match the login endpoint path.
     tokenUrl="/api/v1/auth/login",
 )
 
@@ -21,7 +20,7 @@ async def get_current_user(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
 ) -> User:
     """
-    Decode JWT, load user from DB, verify active.
+    Decode JWT access token, load the user from DB and ensure the user is active.
     """
 
     user_id_str = decode_access_token(token)
@@ -49,17 +48,64 @@ async def get_current_user(
     return user
 
 
-async def get_current_admin_user(
+async def get_verified_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
     """
-    Ensure that current user is an admin.
-
-    Admin is defined as:
-    - role == ADMIN or is_admin == True
+    Ensure that the current user has verified their email address.
     """
 
-    if current_user.role != UserRole.ADMIN and not current_user.is_admin:
+    if not current_user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email is not verified",
+        )
+    return current_user
+
+
+async def get_observer_or_higher(
+    current_user: Annotated[User, Depends(get_verified_user)],
+) -> User:
+    """
+    Ensure that the user has at least OBSERVER role (not NEW_USER).
+    """
+
+    if current_user.role == UserRole.NEW_USER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access requires approved role",
+        )
+    return current_user
+
+
+async def get_inspector_or_higher(
+    current_user: Annotated[User, Depends(get_verified_user)],
+) -> User:
+    """
+    Ensure that the user has at least INSPECTOR role.
+    """
+
+    if current_user.role not in (
+        UserRole.INSPECTOR,
+        UserRole.SENIOR_INSPECTOR,
+        UserRole.ADMIN,
+        UserRole.SUPERADMIN,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inspector privileges required",
+        )
+    return current_user
+
+
+async def get_current_admin_user(
+    current_user: Annotated[User, Depends(get_verified_user)],
+) -> User:
+    """
+    Ensure that the current user is ADMIN or SUPERADMIN.
+    """
+
+    if current_user.role not in (UserRole.ADMIN, UserRole.SUPERADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required",
@@ -67,19 +113,16 @@ async def get_current_admin_user(
     return current_user
 
 
-async def get_current_admin_or_senior_inspector(
-    current_user: Annotated[User, Depends(get_current_user)],
+async def get_current_superadmin(
+    current_user: Annotated[User, Depends(get_verified_user)],
 ) -> User:
     """
-    Ensure that current user is ADMIN or SENIOR_INSPECTOR.
+    Ensure that the current user is SUPERADMIN.
     """
 
-    if current_user.role not in (
-        UserRole.ADMIN,
-        UserRole.SENIOR_INSPECTOR,
-    ):
+    if current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin or senior inspector privileges required",
+            detail="Superadmin privileges required",
         )
     return current_user

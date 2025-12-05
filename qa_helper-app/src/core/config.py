@@ -1,8 +1,8 @@
 from pathlib import Path
-
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import BaseModel, PostgresDsn
 from typing import Optional
+
+from pydantic import BaseModel, PostgresDsn
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class RunConfig(BaseSettings):
@@ -40,13 +40,31 @@ class JWTConfig(BaseSettings):
     """
     JWT settings.
 
-    secret_key is Optional so Alembic won't crash
+    secret_key is Optional so Alembic will not crash
     when .env is not loaded.
     """
 
     secret_key: Optional[str] = None
     algorithm: str = "HS256"
     access_token_expires_minutes: int = 60
+
+
+class SuperAdminConfig(BaseSettings):
+    email: str = "superadmin@example.com"
+    username: str = "superadmin"
+    first_name: str = "Super"
+    last_name: str = "Admin"
+    password: str = "change_me"
+
+
+class MailConfig(BaseSettings):
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    username: str = "your_gmail_login@gmail.com"
+    password: str = "your_app_password"
+    use_tls: bool = True
+    from_email: str = "no-reply@example.com"
+    from_name: str = "QA Helper"
 
 
 class Settings(BaseSettings):
@@ -61,12 +79,15 @@ class Settings(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     db: DatabaseConfig
     jwt: JWTConfig = JWTConfig()
+    superadmin: SuperAdminConfig = SuperAdminConfig()
+    mail: MailConfig = MailConfig()
 
 
 settings = Settings()
 
 import os
 
+# Do not require JWT secret when running alembic migrations
 if not os.environ.get("ALEMBIC_RUN"):
     if settings.jwt.secret_key is None:
         raise RuntimeError(

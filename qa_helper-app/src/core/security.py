@@ -1,11 +1,11 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import secrets
 
 from jose import jwt, JWTError
 from passlib.context import CryptContext
 
 from core.config import settings
-
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -16,8 +16,6 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hashed: str) -> bool:
     return pwd_context.verify(password, hashed)
-
-
 
 
 def create_access_token(
@@ -55,3 +53,8 @@ def decode_access_token(token: str) -> Optional[str]:
         return subject
     except JWTError:
         return None
+
+
+def generate_secure_token(length: int = 32) -> str:
+    """Generate URL-safe random token."""
+    return secrets.token_urlsafe(length)
