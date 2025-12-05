@@ -1,11 +1,19 @@
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from core.db import db_helper
 from core.models.user import UserRole
-from core.schemas.users import UserRead, UserCreate, UserRoleUpdate
+from core.models.account import RoleChangeLog
+from core.schemas.users import (
+    UserRead,
+    UserCreate,
+    UserRoleUpdate,
+    RoleChangeLogRead,
+)
 from crud.users import (
     get_all_users,
     create_user,
@@ -35,10 +43,42 @@ async def list_users(
     current_admin=Depends(get_current_admin_user),
 ):
     """
-    Return list of all users.
+    Return list of all users with basic role-change metadata.
+
     Only admins / superadmins are allowed.
     """
-    return await get_all_users(session)
+
+    users = await get_all_users(session)
+    if not users:
+        return []
+
+    user_ids = [u.id for u in users]
+
+    # Load the latest role-change entry for each user.
+    stmt = (
+        select(RoleChangeLog)
+        .options(selectinload(RoleChangeLog.changed_by))
+        .where(RoleChangeLog.user_id.in_(user_ids))
+        .order_by(RoleChangeLog.user_id, RoleChangeLog.created_at.desc())
+    )
+    result = await session.scalars(stmt)
+    logs = list(result.all())
+
+    latest_by_user: dict[int, RoleChangeLog] = {}
+    for log in logs:
+        if log.user_id not in latest_by_user:
+            latest_by_user[log.user_id] = log
+
+    # Attach computed attributes to ORM objects so Pydantic can pick them up.
+    for u in users:
+        log = latest_by_user.get(u.id)
+        if log is not None:
+            u.last_role_change_at = log.created_at
+            if log.changed_by is not None:
+                u.last_role_changed_by_username = log.changed_by.username
+                u.last_role_changed_by_id = log.changed_by_id
+
+    return users
 
 
 @router.post("", response_model=UserRead)
@@ -139,5 +179,54 @@ async def change_user_role(
             detail="Only role demotion is allowed",
         )
 
-    updated_user = await update_user_role(session, target_user, new_role)
+    updated_user = await update_user_role(
+        session=session,
+        user=target_user,
+        new_role=new_role,
+        changed_by=current_admin,
+    )
     return updated_user
+
+
+@router.get("/role-changes", response_model=List[RoleChangeLogRead])
+async def list_role_change_logs(
+    session: SessionDep,
+    current_admin=Depends(get_current_admin_user),
+    user_id: Optional[int] = Query(
+        None,
+        description="Optional filter by target user id",
+    ),
+):
+    """
+    Return audit log of role changes.
+
+    Only admins / superadmins are allowed.
+    """
+
+    stmt = (
+        select(RoleChangeLog)
+        .options(
+            selectinload(RoleChangeLog.user),
+            selectinload(RoleChangeLog.changed_by),
+        )
+    )
+
+    if user_id is not None:
+        stmt = stmt.where(RoleChangeLog.user_id == user_id)
+
+    stmt = stmt.order_by(RoleChangeLog.created_at.desc())
+
+    result = await session.scalars(stmt)
+    logs = list(result.unique().all())
+
+    items: List[RoleChangeLogRead] = []
+    for log in logs:
+        item = RoleChangeLogRead.model_validate(log, from_attributes=True)
+        if log.user is not None:
+            item.user_email = log.user.email
+            item.user_username = log.user.username
+        if log.changed_by is not None:
+            item.changed_by_username = log.changed_by.username
+        items.append(item)
+
+    return items

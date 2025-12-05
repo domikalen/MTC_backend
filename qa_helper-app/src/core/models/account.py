@@ -128,3 +128,52 @@ class RoleChangeRequest(Base):
         foreign_keys=[decided_by_id],
         back_populates="role_change_decisions",
     )
+
+
+class RoleChangeLog(Base):
+    """
+    Audit log entry for role changes.
+
+    This is written both when a RoleChangeRequest is approved
+    and when an admin/superadmin changes a role directly.
+    """
+
+    __tablename__ = "role_change_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    previous_role: Mapped[UserRole] = mapped_column(
+        SAEnum(UserRole, name="user_role"),
+        nullable=False,
+    )
+
+    new_role: Mapped[UserRole] = mapped_column(
+        SAEnum(UserRole, name="user_role"),
+        nullable=False,
+    )
+
+    changed_by_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    user: Mapped["User"] = relationship(
+        "User",
+        foreign_keys=[user_id],
+    )
+
+    changed_by: Mapped[Optional["User"]] = relationship(
+        "User",
+        foreign_keys=[changed_by_id],
+    )

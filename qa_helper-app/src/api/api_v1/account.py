@@ -24,6 +24,7 @@ from crud.account import (
     list_role_change_requests,
     save_role_change_request,
 )
+from crud.users import update_user_role
 
 router = APIRouter(
     prefix="/account",
@@ -181,12 +182,12 @@ async def decide_role_request(
 
     if data.approve:
         request.status = RoleRequestStatus.APPROVED
-        target_user.role = request.requested_role
-
-        # Keep legacy is_admin flag consistent with the effective role.
-        target_user.is_admin = target_user.role in (
-            UserRole.ADMIN,
-            UserRole.SUPERADMIN,
+        # Apply the role change and log it in the audit table.
+        await update_user_role(
+            session=session,
+            user=target_user,
+            new_role=request.requested_role,
+            changed_by=current_admin,
         )
     else:
         request.status = RoleRequestStatus.REJECTED

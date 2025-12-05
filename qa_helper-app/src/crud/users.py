@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models.user import User, UserRole
+from core.models.account import RoleChangeLog
 from core.schemas.users import UserCreate
 from core.security import hash_password, verify_password
 
@@ -116,16 +117,30 @@ async def update_user_role(
     session: AsyncSession,
     user: User,
     new_role: UserRole,
+    changed_by: Optional[User] = None,
 ) -> User:
     """
     Update user's role and keep legacy flags in sync.
 
-    This is used by admin/superadmin endpoints when demoting users.
+    This also writes a RoleChangeLog entry to the audit table.
     """
+
+    previous_role = user.role
+    if previous_role == new_role:
+        # Nothing to do; avoid writing useless audit entries.
+        return user
+
+    log = RoleChangeLog(
+        user_id=user.id,
+        previous_role=previous_role,
+        new_role=new_role,
+        changed_by_id=changed_by.id if changed_by else None,
+    )
 
     user.role = new_role
     user.is_admin = new_role in (UserRole.ADMIN, UserRole.SUPERADMIN)
 
+    session.add(log)
     await session.commit()
     await session.refresh(user)
     return user
