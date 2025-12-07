@@ -1,95 +1,117 @@
+# core/schemas/certificates.py
 from __future__ import annotations
 
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, Field, constr
+
+
+# ---------- Nested chemistry ranges ----------
 
 
 class CertificateChemRangeBase(BaseModel):
-    element_symbol: str
-    min_percent: Optional[float] = None
-    max_percent: Optional[float] = None
+    element_symbol: constr(strip_whitespace=True, min_length=1, max_length=16)
+    min_percent: Optional[float] = Field(
+        default=None,
+        description="Minimum allowed percentage for this element.",
+    )
+    max_percent: Optional[float] = Field(
+        default=None,
+        description="Maximum allowed percentage for this element.",
+    )
 
 
 class CertificateChemRangeCreate(CertificateChemRangeBase):
-    pass
+    """Input model for creating or updating chemistry ranges."""
 
 
 class CertificateChemRangeRead(CertificateChemRangeBase):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
+
+    class Config:
+        from_attributes = True
+
+
+# ---------- Nested heat treatment ranges ----------
 
 
 class CertificateHeatTreatmentRangeBase(BaseModel):
-    """
-    Heat treatment range for a certificate.
-
-    condition_type: one of
-      - Normalised
-      - Quenched
-      - Tempered
-      - Solution
-      - Annealed
-      - Stress relieved
-    """
-
-    condition_type: str
-    temp_min: Optional[float] = None
-    temp_max: Optional[float] = None
-    temp_unit: Optional[str] = None  # e.g. "C" or "F"
+    condition_type: constr(strip_whitespace=True, min_length=1, max_length=64)
+    temp_min: Optional[float] = Field(
+        default=None,
+        description="Minimum allowed temperature for this condition.",
+    )
+    temp_max: Optional[float] = Field(
+        default=None,
+        description="Maximum allowed temperature for this condition.",
+    )
+    temp_unit: Optional[constr(strip_whitespace=True, min_length=1, max_length=8)] = (
+        Field(
+            default="C",
+            description="Temperature unit, e.g. C or F.",
+        )
+    )
 
 
 class CertificateHeatTreatmentRangeCreate(CertificateHeatTreatmentRangeBase):
-    pass
+    """Input model for creating or updating heat treatment ranges."""
 
 
 class CertificateHeatTreatmentRangeRead(CertificateHeatTreatmentRangeBase):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
+
+    class Config:
+        from_attributes = True
+
+
+# ---------- Certificate base models ----------
 
 
 class CertificateBase(BaseModel):
-    """
-    Base fields shared by create and read models.
-    """
+    # We use material_type_expected as primary business identifier.
+    material_type_expected: constr(
+        strip_whitespace=True, min_length=1, max_length=255
+    ) = Field(
+        ...,
+        description="Material type that this requirement is written for.",
+    )
 
-    # In the UI this will be used as "Certificate number"
-    name: str
+    description: Optional[str] = Field(
+        default=None,
+        description="Optional internal description for this requirement.",
+    )
 
-    description: Optional[str] = None
-    is_active: bool = True
+    is_active: bool = Field(
+        default=True,
+        description="Controls whether this requirement can be used for inspections.",
+    )
 
-    material_type_expected: Optional[str] = None
-    element_description_expected: Optional[str] = None
-    heat_number_expected: Optional[str] = None
-    serial_number_expected: Optional[str] = None
-
+    # Geometry ranges
     size_min: Optional[float] = None
     size_max: Optional[float] = None
-    size_unit: Optional[str] = None
+    size_unit: Optional[str] = "DN"
 
     length_min: Optional[float] = None
     length_max: Optional[float] = None
-    length_unit: Optional[str] = None
+    length_unit: Optional[str] = "m"
 
     width_min: Optional[float] = None
     width_max: Optional[float] = None
-    width_unit: Optional[str] = None
+    width_unit: Optional[str] = "mm"
 
     weight_min: Optional[float] = None
     weight_max: Optional[float] = None
-    weight_unit: Optional[str] = None
+    weight_unit: Optional[str] = "kg"
 
+    # Mechanical ranges
     tensile_min: Optional[float] = None
     tensile_max: Optional[float] = None
-    tensile_unit: Optional[str] = None
+    tensile_unit: Optional[str] = "MPa"
 
     yield_min: Optional[float] = None
     yield_max: Optional[float] = None
-    yield_unit: Optional[str] = None
+    yield_unit: Optional[str] = "MPa"
 
     elongation_min: Optional[float] = None
     elongation_max: Optional[float] = None
@@ -99,45 +121,38 @@ class CertificateBase(BaseModel):
 
     charpy_temp_min: Optional[float] = None
     charpy_temp_max: Optional[float] = None
-    charpy_temp_unit: Optional[str] = None
+    charpy_temp_unit: Optional[str] = "C"
 
     hardness_min: Optional[float] = None
     hardness_max: Optional[float] = None
-    hardness_scale: Optional[str] = None
+    hardness_scale: Optional[str] = "HB"
 
     hic_min: Optional[float] = None
     hic_max: Optional[float] = None
 
-    nace_required: Optional[bool] = None
-
-    # If True, CE (carbon equivalent) must be calculated and validated
-    ce_required: bool = False
+    nace_required: Optional[bool] = False
+    ce_required: Optional[bool] = False
 
 
 class CertificateCreate(CertificateBase):
-    """
-    Input model for creating a certificate template.
-    """
+    """Input model when creating a certificate template."""
 
-    chem_ranges: List[CertificateChemRangeCreate] = []
-    heat_treatment_ranges: List[CertificateHeatTreatmentRangeCreate] = []
+    chem_ranges: Optional[List[CertificateChemRangeCreate]] = None
+    heat_treatment_ranges: Optional[List[CertificateHeatTreatmentRangeCreate]] = None
 
 
 class CertificateUpdate(BaseModel):
     """
-    Input model for updating a certificate template.
+    Partial update for certificate template.
 
-    All fields are optional; only provided values will be updated.
+    All fields are optional and will be applied only if provided.
     """
 
-    name: Optional[str] = None
+    material_type_expected: Optional[
+        constr(strip_whitespace=True, min_length=1, max_length=255)
+    ] = None
     description: Optional[str] = None
     is_active: Optional[bool] = None
-
-    material_type_expected: Optional[str] = None
-    element_description_expected: Optional[str] = None
-    heat_number_expected: Optional[str] = None
-    serial_number_expected: Optional[str] = None
 
     size_min: Optional[float] = None
     size_max: Optional[float] = None
@@ -188,16 +203,21 @@ class CertificateUpdate(BaseModel):
 
 
 class CertificateRead(CertificateBase):
-    """
-    Output model for certificate template.
-    """
-
-    model_config = ConfigDict(from_attributes=True)
+    """Model returned to the client."""
 
     id: int
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
     created_by_id: Optional[int] = None
     created_by_username: Optional[str] = None
-    created_at: datetime
+
+    # We keep `name` only for backward compatibility / internal debugging.
+    # It is not required and not used in the UI anymore.
+    name: Optional[str] = None
 
     chem_ranges: List[CertificateChemRangeRead] = []
     heat_treatment_ranges: List[CertificateHeatTreatmentRangeRead] = []
+
+    class Config:
+        from_attributes = True

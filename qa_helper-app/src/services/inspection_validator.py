@@ -68,6 +68,7 @@ FIELD_LABELS: Dict[str, str] = {
 
 
 def _pretty_field_name(field_key: str) -> str:
+    """Return a human-readable label for a field key."""
     if field_key.startswith("chem_"):
         symbol = field_key[5:]
         return f"Chemistry {symbol}"
@@ -83,6 +84,7 @@ def _pretty_field_name(field_key: str) -> str:
 
 
 def _is_empty(value: Any | None) -> bool:
+    """Return True if the given value should be treated as empty."""
     if value is None:
         return True
     if isinstance(value, str) and value.strip() == "":
@@ -91,6 +93,7 @@ def _is_empty(value: Any | None) -> bool:
 
 
 def _float_or_none(value: Optional[Any]) -> Optional[float]:
+    """Convert value to float if possible, otherwise return None."""
     if value is None:
         return None
     if isinstance(value, Decimal):
@@ -102,6 +105,7 @@ def _float_or_none(value: Optional[Any]) -> Optional[float]:
 
 
 def _format_range(min_value: Optional[Any], max_value: Optional[Any]) -> str:
+    """Format a numeric range as a user-friendly string."""
     min_f = _float_or_none(min_value)
     max_f = _float_or_none(max_value)
 
@@ -122,6 +126,7 @@ def _add_error(
     expected: Any = None,
     actual: Any = None,
 ) -> None:
+    """Append a new field error to the list."""
     errors.append(
         FieldCheckResult(
             field=_pretty_field_name(field_key),
@@ -138,6 +143,7 @@ def _check_required(
     value: Any | None,
     errors: List[FieldCheckResult],
 ) -> None:
+    """Check that a required value is provided."""
     if _is_empty(value):
         _add_error(
             field_key=field_key,
@@ -154,6 +160,7 @@ def _check_equals(
     errors: List[FieldCheckResult],
     message: str,
 ) -> None:
+    """Check equality between actual and expected values."""
     if expected is None:
         return
 
@@ -186,6 +193,7 @@ def _check_range(
     max_value: Optional[Any],
     errors: List[FieldCheckResult],
 ) -> None:
+    """Validate that a numeric value is within the configured range."""
     if value is None:
         return
     if min_value is None and max_value is None:
@@ -226,6 +234,7 @@ def _get_chem_value(chem_values: Dict[str, float], symbol: str) -> float:
 
 
 def _compute_ce(chem_values: Dict[str, float]) -> float:
+    """Compute carbon equivalent (CE) based on the provided chemistry values."""
     c = _get_chem_value(chem_values, "C")
     mn = _get_chem_value(chem_values, "Mn")
     cr = _get_chem_value(chem_values, "Cr")
@@ -245,6 +254,12 @@ def _validate_ce_rules(
     chem_values: Dict[str, float],
     errors: List[FieldCheckResult],
 ) -> Optional[Dict[str, Any]]:
+    """
+    Apply carbon equivalent (CE) rules if CE is required for the certificate.
+
+    Returns a dict with CE-related details (for report extras) or None if CE
+    rules are not applicable.
+    """
     if not getattr(certificate, "ce_required", False):
         return None
 
@@ -348,24 +363,31 @@ def _build_errors_for_certificate(
     certificate: Certificate,
     data: InspectionInput,
 ) -> Tuple[List[FieldCheckResult], Dict[str, Any]]:
+    """
+    Validate inspection input against a single certificate and return:
+    - list of field errors
+    - dict with extra details (CE, heat treatment, etc.)
+    """
     errors: List[FieldCheckResult] = []
     extras: Dict[str, Any] = {}
 
     # Required basic fields
-    for field_name in [
+    # NOTE: by business requirement we NO LONGER validate:
+    #   - certificate_number
+    #   - element_description
+    #   - heat_number
+    #   - serial_number
+    required_fields = [
         "purchase_order",
         "company_item",
         "supplier_name",
         "manufacturer_name",
         "material_origin",
         "certificate_type",
-        "certificate_number",
         "standard",
         "material_type",
-        "element_description",
-        "heat_number",
-        "serial_number",
-    ]:
+    ]
+    for field_name in required_fields:
         _check_required(field_name, getattr(data, field_name), errors)
 
     # Origin rule: for China or India only 3.2 is allowed
@@ -385,36 +407,13 @@ def _build_errors_for_certificate(
         )
 
     # Equality checks vs certificate expectations
+    # Only material_type is matched to the certificate template now.
     _check_equals(
         field_key="material_type",
         actual=data.material_type,
         expected=certificate.material_type_expected,
         errors=errors,
         message="Material type does not match certificate",
-    )
-
-    _check_equals(
-        field_key="element_description",
-        actual=data.element_description,
-        expected=certificate.element_description_expected,
-        errors=errors,
-        message="Element description does not match certificate",
-    )
-
-    _check_equals(
-        field_key="heat_number",
-        actual=data.heat_number,
-        expected=certificate.heat_number_expected,
-        errors=errors,
-        message="Heat number does not match certificate",
-    )
-
-    _check_equals(
-        field_key="serial_number",
-        actual=data.serial_number,
-        expected=certificate.serial_number_expected,
-        errors=errors,
-        message="Serial number does not match certificate",
     )
 
     # Geometry and mechanical ranges
@@ -656,6 +655,7 @@ async def validate_inspection(
     best_errors: List[FieldCheckResult] = []
     best_extras: Dict[str, Any] = {}
 
+    # Evaluate all active certificates and keep the one with the fewest errors
     for cert in certificates:
         cert_errors, cert_extras = _build_errors_for_certificate(cert, data)
         if best_certificate is None or len(cert_errors) < len(best_errors):

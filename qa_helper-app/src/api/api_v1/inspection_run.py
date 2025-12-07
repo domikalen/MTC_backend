@@ -22,6 +22,51 @@ SessionDep = Depends(db_helper.session_getter)
 CurrentInspectorDep = Depends(get_inspector_or_higher)
 
 
+def _validate_unique_chem_and_heat_input(data: InspectionInput) -> None:
+    """
+    Ensure that chemistry elements and heat treatment conditions are not duplicated
+    in the inspection input.
+    """
+    # Chemistry: each element symbol can appear only once
+    chem = getattr(data, "chem_analysis", None)
+    if chem:
+        seen_symbols: set[str] = set()
+        for item in chem:
+            symbol_norm = (item.element_symbol or "").strip().upper()
+            if not symbol_norm:
+                # Skip completely empty symbols; those are ignored by business logic anyway
+                continue
+
+            if symbol_norm in seen_symbols:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Chemistry element '{symbol_norm}' is provided more than once. "
+                        "Each element can be entered only once per inspection."
+                    ),
+                )
+            seen_symbols.add(symbol_norm)
+
+    # Heat treatment: each condition type can appear only once
+    heat = getattr(data, "heat_treatment_conditions", None)
+    if heat:
+        seen_conditions: set[str] = set()
+        for item in heat:
+            cond_norm = (item.condition_type or "").strip().lower()
+            if not cond_norm:
+                continue
+
+            if cond_norm in seen_conditions:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Heat treatment condition '{item.condition_type}' is provided more than once. "
+                        "Each condition can be entered only once per inspection."
+                    ),
+                )
+            seen_conditions.add(cond_norm)
+
+
 @router.post("/inspections/validate", response_model=InspectionReport)
 async def validate_inspection_data(
     data: InspectionInput,
@@ -37,6 +82,10 @@ async def validate_inspection_data(
     Access:
         User must have at least INSPECTOR role and verified email.
     """
+
+    # First, make sure no duplicated chem elements / heat conditions are provided
+    _validate_unique_chem_and_heat_input(data)
+
     try:
         report = await validate_inspection(
             session=session,
@@ -45,8 +94,10 @@ async def validate_inspection_data(
         )
         return report
     except ValueError as exc:
+        # Business-level validation error (for example: no active certificates)
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:  # pragma: no cover
+        # Unexpected error in validation pipeline
         raise HTTPException(
             status_code=500,
             detail=f"Validation error: {exc}",
@@ -63,7 +114,7 @@ async def list_inspections(
     """
     List inspection runs ordered by creation time (newest first).
 
-    Also returns inspector username and certificate number (from template).
+    Also returns inspector username and certificate material type from template.
 
     Access:
         User must have at least INSPECTOR role and verified email.
@@ -87,9 +138,12 @@ async def list_inspections(
         item.inspector_username = (
             run.inspector.username if run.inspector is not None else None
         )
-        # In UI this will be shown as "certificate number"
+        # In the UI this is still called "certificate_number",
+        # but the value is now the certificate material type.
         item.certificate_number = (
-            run.certificate.name if run.certificate is not None else None
+            run.certificate.material_type_expected
+            if run.certificate is not None
+            else None
         )
         items.append(item)
 
@@ -103,7 +157,7 @@ async def get_inspection(
     current_user: User = CurrentInspectorDep,
 ) -> InspectionRunRead:
     """
-    Get a single inspection run with inspector username and certificate number.
+    Get a single inspection run with inspector username and certificate material type.
 
     Access:
         User must have at least INSPECTOR role and verified email.
@@ -129,7 +183,10 @@ async def get_inspection(
     item.inspector_username = (
         run.inspector.username if run.inspector is not None else None
     )
+    # Same as in list, keep field name but change semantics to material type
     item.certificate_number = (
-        run.certificate.name if run.certificate is not None else None
+        run.certificate.material_type_expected
+        if run.certificate is not None
+        else None
     )
     return item
