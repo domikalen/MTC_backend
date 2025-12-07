@@ -15,3 +15,5 @@ orjson = "^3.11.4"
 fastapi-users = {extras = ["sqlalchemy"], version = "^15.0.1"}
 passlib = {extras = ["bcrypt"], version = "^1.7.4"}
 python-jose = {extras = ["cryptography"], version = "^3.5.0"}
+fastapi-limiter = "^0.1.6"
+redis = "^7.1.0"

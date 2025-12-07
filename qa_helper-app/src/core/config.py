@@ -1,27 +1,32 @@
-from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel, PostgresDsn
+import os
+from pydantic import BaseModel, AnyUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class RunConfig(BaseSettings):
+# -------------------------
+# Nested configs ( BaseModel, without BaseSettings)
+# -------------------------
+
+
+class RunConfig(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8000
 
 
-class ApiV1Prefix(BaseSettings):
+class ApiV1Prefix(BaseModel):
     prefix: str = "/v1"
     users: str = "/users"
 
 
-class ApiPrefix(BaseSettings):
+class ApiPrefix(BaseModel):
     prefix: str = "/api"
     v1: ApiV1Prefix = ApiV1Prefix()
 
 
 class DatabaseConfig(BaseModel):
-    url: PostgresDsn
+    url: AnyUrl
     echo: bool = False
     echo_pool: bool = False
     pool_size: int = 50
@@ -36,12 +41,10 @@ class DatabaseConfig(BaseModel):
     }
 
 
-class JWTConfig(BaseSettings):
+class JWTConfig(BaseModel):
     """
     JWT settings.
 
-    secret_key is Optional so Alembic will not crash
-    when .env is not loaded.
     """
 
     secret_key: Optional[str] = None
@@ -49,7 +52,7 @@ class JWTConfig(BaseSettings):
     access_token_expires_minutes: int = 60
 
 
-class SuperAdminConfig(BaseSettings):
+class SuperAdminConfig(BaseModel):
     email: str = "superadmin@example.com"
     username: str = "superadmin"
     first_name: str = "Super"
@@ -57,14 +60,46 @@ class SuperAdminConfig(BaseSettings):
     password: str = "change_me"
 
 
-class MailConfig(BaseSettings):
+class MailConfig(BaseModel):
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
-    username: str = "your_gmail_login@gmail.com"
-    password: str = "your_app_password"
+    username: str = ""
+    password: str = ""
     use_tls: bool = True
     from_email: str = "no-reply@example.com"
     from_name: str = "QA Helper"
+
+
+class CorsConfig(BaseModel):
+    """
+    CORS settings for allowed frontend origins.
+    """
+
+    allowed_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+
+class RedisConfig(BaseModel):
+    """
+    Redis connection used for rate limiting and other shared state.
+    """
+
+    url: str = "redis://localhost:6379/0"
+
+
+class RateLimitConfig(BaseModel):
+    """
+    Global rate limiting settings.
+    """
+
+    enabled: bool = False
+
+
+# -------------------------
+# Settings
+# -------------------------
 
 
 class Settings(BaseSettings):
@@ -73,6 +108,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
         env_nested_delimiter="__",
         env_prefix="APP_CONFIG__",
+        extra="ignore",
     )
 
     run: RunConfig = RunConfig()
@@ -81,11 +117,12 @@ class Settings(BaseSettings):
     jwt: JWTConfig = JWTConfig()
     superadmin: SuperAdminConfig = SuperAdminConfig()
     mail: MailConfig = MailConfig()
+    cors: CorsConfig = CorsConfig()
+    redis: RedisConfig = RedisConfig()
+    rate_limit: RateLimitConfig = RateLimitConfig()
 
 
 settings = Settings()
-
-import os
 
 # Do not require JWT secret when running alembic migrations
 if not os.environ.get("ALEMBIC_RUN"):
