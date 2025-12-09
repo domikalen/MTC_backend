@@ -1,10 +1,9 @@
-# core/schemas/certificates.py
 from __future__ import annotations
 
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, constr
+from pydantic import BaseModel, Field, constr, ConfigDict
 
 
 # ---------- Nested chemistry ranges ----------
@@ -29,8 +28,7 @@ class CertificateChemRangeCreate(CertificateChemRangeBase):
 class CertificateChemRangeRead(CertificateChemRangeBase):
     id: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------- Nested heat treatment ranges ----------
@@ -61,8 +59,7 @@ class CertificateHeatTreatmentRangeCreate(CertificateHeatTreatmentRangeBase):
 class CertificateHeatTreatmentRangeRead(CertificateHeatTreatmentRangeBase):
     id: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------- Certificate base models ----------
@@ -219,5 +216,5 @@ class CertificateRead(CertificateBase):
     chem_ranges: List[CertificateChemRangeRead] = []
     heat_treatment_ranges: List[CertificateHeatTreatmentRangeRead] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
+

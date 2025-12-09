@@ -195,3 +195,9 @@ APP_CONFIG__RATE_LIMIT__ENABLED=false
 
 **You can access:**
 - API Docs: http://localhost:8000/docs
+
+
+### ▶️ Running Unit tests
+```
+poetry run pytest
+

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import secrets
 
@@ -19,13 +19,16 @@ def verify_password(password: str, hashed: str) -> bool:
 
 
 def create_access_token(
-    subject: str | int,
-    expires_delta: Optional[timedelta] = None,
+        subject: str | int,
+        expires_delta: Optional[timedelta] = None,
 ) -> str:
+    # Use timezone-aware UTC datetime for JWT expiration
+    now = datetime.now(timezone.utc)
+
     if expires_delta is not None:
-        expire = datetime.utcnow() + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(
+        expire = now + timedelta(
             minutes=settings.jwt.access_token_expires_minutes
         )
 
@@ -33,7 +36,6 @@ def create_access_token(
         "sub": str(subject),
         "exp": expire,
     }
-
     encoded_jwt = jwt.encode(
         to_encode,
         settings.jwt.secret_key,

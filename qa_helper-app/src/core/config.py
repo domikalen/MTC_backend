@@ -8,7 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # -------------------------
 # Nested configs ( BaseModel, without BaseSettings)
 # -------------------------
-
+class FrontendConfig(BaseModel):
+    base_url: AnyUrl = "http://localhost:5173"
 
 class RunConfig(BaseModel):
     host: str = "0.0.0.0"
@@ -120,7 +121,7 @@ class Settings(BaseSettings):
     cors: CorsConfig = CorsConfig()
     redis: RedisConfig = RedisConfig()
     rate_limit: RateLimitConfig = RateLimitConfig()
-
+    frontend: FrontendConfig = FrontendConfig()
 
 settings = Settings()
 

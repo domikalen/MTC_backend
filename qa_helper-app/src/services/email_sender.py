@@ -1,13 +1,17 @@
 from email.mime.text import MIMEText
 from email.utils import formataddr
 import smtplib
+from urllib.parse import urlencode
 
 from core.config import settings
 
 
 def build_verification_link(token: str) -> str:
-    # For real deployment you probably want a separate public base URL.
-    return f"http://localhost:{settings.run.port}/api/v1/auth/verify-email?token={token}"
+    """Build public verification link pointing to the frontend."""
+    # cast AnyUrl → str
+    base = str(settings.frontend.base_url).rstrip("/")
+    query = urlencode({"token": token})
+    return f"{base}/verify-email?{query}"
 
 
 def send_verification_email(to_email: str, token: str) -> None:
