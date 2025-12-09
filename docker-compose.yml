@@ -1,0 +1,81 @@
+services:
+  pg:
+    image: postgres:16
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  backend:
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    restart: unless-stopped
+
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+    environment:
+      # DB (inside Docker the host is "pg")
+      APP_CONFIG__DB__URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg:5432/${POSTGRES_DB}
+      APP_CONFIG__DB__ECHO: ${APP_CONFIG__DB__ECHO}
+      APP_CONFIG__DB__ECHO_POOL: ${APP_CONFIG__DB__ECHO_POOL}
+      APP_CONFIG__DB__POOL_SIZE: ${APP_CONFIG__DB__POOL_SIZE}
+      APP_CONFIG__DB__MAX_OVERFLOW: ${APP_CONFIG__DB__MAX_OVERFLOW}
+
+      # JWT
+      APP_CONFIG__JWT__SECRET_KEY: ${APP_CONFIG__JWT__SECRET_KEY}
+      APP_CONFIG__JWT__ALGORITHM: ${APP_CONFIG__JWT__ALGORITHM}
+      APP_CONFIG__JWT__ACCESS_TOKEN_EXPIRES_MINUTES: ${APP_CONFIG__JWT__ACCESS_TOKEN_EXPIRES_MINUTES}
+
+      # Run
+      APP_CONFIG__RUN__HOST: 0.0.0.0
+      APP_CONFIG__RUN__PORT: 8000
+
+      # Superadmin
+      APP_CONFIG__SUPERADMIN__EMAIL: ${APP_CONFIG__SUPERADMIN__EMAIL}
+      APP_CONFIG__SUPERADMIN__USERNAME: ${APP_CONFIG__SUPERADMIN__USERNAME}
+      APP_CONFIG__SUPERADMIN__FIRST_NAME: ${APP_CONFIG__SUPERADMIN__FIRST_NAME}
+      APP_CONFIG__SUPERADMIN__LAST_NAME: ${APP_CONFIG__SUPERADMIN__LAST_NAME}
+      APP_CONFIG__SUPERADMIN__PASSWORD: ${APP_CONFIG__SUPERADMIN__PASSWORD}
+
+      # Mail
+      APP_CONFIG__MAIL__SMTP_HOST: ${APP_CONFIG__MAIL__SMTP_HOST}
+      APP_CONFIG__MAIL__SMTP_PORT: ${APP_CONFIG__MAIL__SMTP_PORT}
+      APP_CONFIG__MAIL__USERNAME: ${APP_CONFIG__MAIL__USERNAME}
+      APP_CONFIG__MAIL__PASSWORD: ${APP_CONFIG__MAIL__PASSWORD}
+      APP_CONFIG__MAIL__USE_TLS: ${APP_CONFIG__MAIL__USE_TLS}
+      APP_CONFIG__MAIL__FROM_EMAIL: ${APP_CONFIG__MAIL__FROM_EMAIL}
+      APP_CONFIG__MAIL__FROM_NAME: ${APP_CONFIG__MAIL__FROM_NAME}
+
+      # CORS
+      APP_CONFIG__CORS__ALLOWED_ORIGINS: ${APP_CONFIG__CORS__ALLOWED_ORIGINS}
+
+      # Redis (inside Docker the host is "redis")
+      APP_CONFIG__REDIS__URL: redis://redis:6379/0
+      REDIS_URL: redis://redis:6379/0
+
+      # Rate limit
+      APP_CONFIG__RATE_LIMIT__ENABLED: ${APP_CONFIG__RATE_LIMIT__ENABLED}
+    volumes:
+      - .:/app
+    depends_on:
+      - pg
+      - redis
+    ports:
+      - "8000:8000"
+
+volumes:
+  pg_data:
