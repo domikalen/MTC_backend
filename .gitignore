@@ -1,0 +1,5 @@
+# Environments
+.env
+.env.template
+**/poetry.lock
+.idea
