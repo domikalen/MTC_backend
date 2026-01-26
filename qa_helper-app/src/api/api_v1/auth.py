@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import settings
 from core.db import db_helper
 from core.schemas.users import UserCreate, UserRead, Token
 from core.schemas.account import EmailVerificationIn, EmailVerificationOut
@@ -46,6 +47,14 @@ async def register_user(data: UserCreate, session: AsyncSession = SessionDep):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         )
+
+    # ✅ DEV MODE: if mail sending is disabled, auto-verify email
+    if not settings.mail.enabled:
+        user.email_verified = True
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user
 
     token = await create_email_verification_token(session, user)
     # Synchronous send is fine for low volume; can be moved to background task later.

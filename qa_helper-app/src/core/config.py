@@ -62,6 +62,7 @@ class SuperAdminConfig(BaseModel):
 
 
 class MailConfig(BaseModel):
+    enabled: bool = True
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     username: str = ""

@@ -8,7 +8,6 @@ from core.config import settings
 
 def build_verification_link(token: str) -> str:
     """Build public verification link pointing to the frontend."""
-    # cast AnyUrl → str
     base = str(settings.frontend.base_url).rstrip("/")
     query = urlencode({"token": token})
     return f"{base}/verify-email?{query}"
@@ -16,6 +15,10 @@ def build_verification_link(token: str) -> str:
 
 def send_verification_email(to_email: str, token: str) -> None:
     """Send email verification link to user."""
+    # ✅ If mail is disabled (dev mode), do nothing
+    if not settings.mail.enabled:
+        return
+
     verify_link = build_verification_link(token)
 
     subject = "Confirm your email for QA Helper"
