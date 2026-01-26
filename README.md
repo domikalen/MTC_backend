@@ -203,4 +203,11 @@ APP_CONFIG__FRONTEND__BASE_URL=http://localhost:5173
 ### ▶️ Running Unit tests
 ```
 poetry run pytest
+```
 
+## 📧 Email Verification
+
+Email verification is disabled by default for local development and testing.
+
+Detailed explanation and configuration options can be found here:
+➡️ [EMAIL_VERIFICATION.md](./EMAIL_VERIFICATION.md)
