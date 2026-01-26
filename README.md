@@ -173,6 +173,7 @@ APP_CONFIG__MAIL__PASSWORD=example_app_password
 APP_CONFIG__MAIL__USE_TLS=true
 APP_CONFIG__MAIL__FROM_EMAIL=qahelper@example.com
 APP_CONFIG__MAIL__FROM_NAME=QA Helper
+APP_CONFIG__MAIL__ENABLED=false
 
 # ---------- CORS ----------
 APP_CONFIG__CORS__ALLOWED_ORIGINS=["http://localhost:5173"]

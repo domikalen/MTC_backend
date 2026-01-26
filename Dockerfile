@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir poetry \
 
 COPY qa_helper-app ./qa_helper-app
 
-# Set working directory to the application source root
 WORKDIR /app/qa_helper-app/src
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Run DB migrations on container start, then start the app
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000"]

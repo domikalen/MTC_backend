@@ -13,6 +13,12 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
 
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   redis:
     image: redis:7
     restart: unless-stopped
@@ -25,7 +31,6 @@ services:
       dockerfile: ./Dockerfile
     restart: unless-stopped
 
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 
     environment:
       # DB (inside Docker the host is "pg")
@@ -70,6 +75,7 @@ services:
 
       # Rate limit
       APP_CONFIG__RATE_LIMIT__ENABLED: ${APP_CONFIG__RATE_LIMIT__ENABLED}
+
     volumes:
       - .:/app
     depends_on:
